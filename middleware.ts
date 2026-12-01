@@ -95,7 +95,7 @@ async function notifyTelegram(info: {
     }
 }
 
-export default function proxy(req: NextRequest) {
+export default function middleware(req: NextRequest) {
     const res = NextResponse.next();
 
     const alreadyNotified = req.cookies.get(COOKIE_NAME);
