@@ -33,31 +33,74 @@ async function lookupIsp(ip?: string): Promise<{ org?: string; hostname?: string
     }
 }
 
-async function sendTelegram(text: string) {
+async function sendTelegram(text: string): Promise<string | undefined> {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = process.env.TELEGRAM_CHAT_ID;
-    if (!token || !chatId) return;
+    if (!token || !chatId) return undefined;
     try {
-        await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ chat_id: chatId, text, parse_mode: "Markdown" }),
         });
+        const data = await res.json();
+        return data?.result?.message_id ? String(data.result.message_id) : undefined;
     } catch {
-        // never let a notification failure affect the visitor's page load
+        return undefined;
+    }
+}
+
+async function editTelegram(messageId: string, text: string) {
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    const chatId = process.env.TELEGRAM_CHAT_ID;
+    if (!token || !chatId) return;
+    try {
+        await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: chatId, message_id: messageId, text, parse_mode: "Markdown" }),
+        });
+    } catch {
+        // ignore — never surface a tracking error to the visitor
     }
 }
 
 /**
- * One call per page load -> at most one Telegram message per visitor per
- * 30 min. No GPS permission prompt — IP-based city/region/country only,
- * since that's the ceiling of what's possible without asking the
- * visitor, and we're not asking.
+ * Two phases, ONE Telegram message total:
+ *
+ * 1. Initial call (no lat/lon): sends the rough IP-based message right
+ *    away, deduped to once per visitor per 30 min. Returns messageId +
+ *    originalText so the client can upgrade it later if GPS comes through.
+ * 2. Follow-up call (messageId + lat/lon): the visitor granted the
+ *    browser's location prompt. REPLACES the "Location:" line in that
+ *    same message with the precise GPS coordinates — never a second
+ *    message, and never both a rough and a precise line at once.
  */
 export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
-    const { path, documentReferrer } = body as { path?: string; documentReferrer?: string };
+    const { path, documentReferrer, messageId, lat, lon, accuracy, originalText } = body as {
+        path?: string;
+        documentReferrer?: string;
+        messageId?: string;
+        lat?: number;
+        lon?: number;
+        accuracy?: number;
+        originalText?: string;
+    };
 
+    // --- Upgrade path: GPS granted after the initial message already sent ---
+    if (messageId && typeof lat === "number" && typeof lon === "number" && originalText) {
+        const mapLink = `https://www.google.com/maps?q=${lat},${lon}`;
+        const preciseLocation =
+            `📍 Location (precise, GPS): ${lat.toFixed(5)}, ${lon.toFixed(5)}` +
+            (typeof accuracy === "number" ? ` (±${Math.round(accuracy)}m)` : "") +
+            ` ([map](${mapLink}))`;
+        const updatedText = originalText.replace(/^📍 Location:.*$/m, preciseLocation);
+        await editTelegram(messageId, updatedText);
+        return NextResponse.json({ ok: true });
+    }
+
+    // --- Initial path: send the rough IP-based message, once per 30 min ---
     const alreadyNotified = req.cookies.get(COOKIE_NAME);
     if (alreadyNotified) {
         return NextResponse.json({ skipped: true });
@@ -88,10 +131,11 @@ export async function POST(req: NextRequest) {
         `📡 IP: ${ip || "unknown"}`,
         `🕐 ${when} (ET)`,
     );
+    const text = lines.join("\n");
 
-    await sendTelegram(lines.join("\n"));
+    const sentMessageId = await sendTelegram(text);
 
-    const res = NextResponse.json({ ok: true });
+    const res = NextResponse.json({ ok: true, messageId: sentMessageId, originalText: text });
     res.cookies.set(COOKIE_NAME, "1", { maxAge: COOKIE_MAX_AGE, path: "/" });
     return res;
 }
