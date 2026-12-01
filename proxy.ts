@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { geolocation } from "@vercel/functions";
+import { geolocation, ipAddress } from "@vercel/functions";
 
 // Only run on actual page navigations — skip static assets, Next internals, and APIs.
 export const config = {
@@ -26,13 +26,32 @@ function classifyBrowser(ua: string): string {
     return "Other";
 }
 
+// Looks up the ISP/organization (and sometimes company name) that owns the
+// visitor's IP. This is what can reveal "visited from X Corp's network".
+async function lookupIsp(ip?: string): Promise<{ org?: string; hostname?: string }> {
+    if (!ip || ip === "127.0.0.1" || ip === "::1") return {};
+    try {
+        const res = await fetch(`https://ipinfo.io/${ip}/json`, {
+            signal: AbortSignal.timeout(2500),
+        });
+        if (!res.ok) return {};
+        const data = await res.json();
+        return { org: data.org, hostname: data.hostname };
+    } catch {
+        return {};
+    }
+}
+
 async function notifyTelegram(info: {
     path: string;
     city?: string;
     region?: string;
     country?: string;
+    latitude?: string;
+    longitude?: string;
     referer: string;
     ua: string;
+    ip?: string;
 }) {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = process.env.TELEGRAM_CHAT_ID;
@@ -42,14 +61,28 @@ async function notifyTelegram(info: {
     const device = classifyDevice(info.ua);
     const browser = classifyBrowser(info.ua);
     const when = new Date().toLocaleString("en-US", { timeZone: "America/New_York" });
+    const { org, hostname } = await lookupIsp(info.ip);
 
-    const text =
-        `👀 *New portfolio visitor*\n` +
-        `📄 Page: \`${info.path}\`\n` +
-        `📍 Location: ${location}\n` +
-        `🔗 Referrer: ${info.referer}\n` +
-        `🖥 ${device} · ${browser}\n` +
-        `🕐 ${when} (ET)`;
+    const mapLink =
+        info.latitude && info.longitude
+            ? `https://www.google.com/maps?q=${info.latitude},${info.longitude}`
+            : undefined;
+
+    const lines = [
+        `👀 *New portfolio visitor*`,
+        `📄 Page: \`${info.path}\``,
+        `📍 Location: ${location}${mapLink ? ` ([map](${mapLink}))` : ""}`,
+        `🏢 Network: ${org || "unknown"}`,
+    ];
+    if (hostname) lines.push(`🌐 Hostname: ${hostname}`);
+    lines.push(
+        `🔗 Referrer: ${info.referer}`,
+        `🖥 ${device} · ${browser}`,
+        `📡 IP: ${info.ip || "unknown"}`,
+        `🕐 ${when} (ET)`,
+    );
+
+    const text = lines.join("\n");
 
     try {
         await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -70,18 +103,22 @@ export default function proxy(req: NextRequest) {
         res.cookies.set(COOKIE_NAME, "1", { maxAge: COOKIE_MAX_AGE, path: "/" });
 
         const geo = geolocation(req);
+        const ip = ipAddress(req);
         const ua = req.headers.get("user-agent") || "unknown";
         const referer = req.headers.get("referer") || "direct";
         const path = req.nextUrl.pathname;
 
-        // Fire-and-forget: don't block the visitor's response on Telegram's latency.
+        // Fire-and-forget: don't block the visitor's response on Telegram/ISP lookup latency.
         void notifyTelegram({
             path,
             city: geo.city,
             region: geo.countryRegion,
             country: geo.country,
+            latitude: geo.latitude,
+            longitude: geo.longitude,
             referer,
             ua,
+            ip,
         });
     }
 
