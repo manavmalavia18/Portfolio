@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { geolocation, ipAddress } from "@vercel/functions";
+import { geolocation, ipAddress, waitUntil } from "@vercel/functions";
 
 // Only run on actual page navigations — skip static assets, Next internals, and APIs.
 export const config = {
@@ -108,18 +108,24 @@ export default function middleware(req: NextRequest) {
         const referer = req.headers.get("referer") || "direct";
         const path = req.nextUrl.pathname;
 
-        // Fire-and-forget: don't block the visitor's response on Telegram/ISP lookup latency.
-        void notifyTelegram({
-            path,
-            city: geo.city,
-            region: geo.countryRegion,
-            country: geo.country,
-            latitude: geo.latitude,
-            longitude: geo.longitude,
-            referer,
-            ua,
-            ip,
-        });
+        // Don't block the visitor's response on Telegram/ISP lookup latency,
+        // but DO keep the function alive until it finishes (waitUntil) —
+        // a bare fire-and-forget call can get cut off the instant the
+        // response is returned, which is why notifications were arriving
+        // late or not at all.
+        waitUntil(
+            notifyTelegram({
+                path,
+                city: geo.city,
+                region: geo.countryRegion,
+                country: geo.country,
+                latitude: geo.latitude,
+                longitude: geo.longitude,
+                referer,
+                ua,
+                ip,
+            })
+        );
     }
 
     return res;
