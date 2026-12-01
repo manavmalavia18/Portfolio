@@ -35,6 +35,56 @@
                 "Argo CD",
                 "GitHub Actions"
             ]
+        },
+        {
+            "id": "2",
+            "title": "DishMap",
+            "category": "Mobile / Full-Stack",
+            "year": "2026",
+            "description": "A phone-first food journal: photograph a plate and DishMap remembers the dish and the restaurant for you, turning your camera roll into a searchable map of everywhere you've eaten.\n\nBuilt as a PWA with Next.js and TypeScript, backed by Supabase Postgres, with Google Places integration for restaurant data and automated QA/data-cleanup pipelines running in production.",
+            "image": "/projects/20261201101501001.jpg",
+            "repo": "https://dishmap.manavmalavia.org",
+            "stack": [
+                "Next.js",
+                "TypeScript",
+                "Supabase",
+                "PostgreSQL",
+                "PWA",
+                "Google Places API",
+                "Vercel"
+            ]
+        },
+        {
+            "id": "3",
+            "title": "scoutgrid",
+            "category": "Data Pipeline / Automation",
+            "year": "2026",
+            "description": "A distributed job-aggregation pipeline that scans GHAL, Workday, HiringCafe, JobRight, and NextPlay for new postings — running entirely free on GitHub Actions, with a Tailscale exit-node setup to route around datacenter IP blocking from anti-bot systems.\n\n7,000+ commits of continuous, scheduled operation feeding a live dashboard.",
+            "image": "/projects/20261201101501003.jpg",
+            "repo": "https://github.com/manavmalavia18/scoutgrid",
+            "stack": [
+                "GitHub Actions",
+                "Node.js",
+                "Tailscale",
+                "Web Scraping",
+                "Cron",
+                "CI/CD"
+            ]
+        },
+        {
+            "id": "4",
+            "title": "ApplyTrack",
+            "category": "Chrome Extension / Full-Stack",
+            "year": "2026",
+            "description": "A job-application tracker built to answer one question instantly: have I already applied here? A Chrome extension adds a one-click \"Applied\" button on LinkedIn, Greenhouse, Lever, and Workday, syncing to a pipeline dashboard so revisiting a job shows your status immediately.",
+            "image": "/projects/20261201101501002.jpg",
+            "repo": "https://applytrack-rust.vercel.app",
+            "stack": [
+                "Chrome Extension",
+                "Next.js",
+                "TypeScript",
+                "Vercel"
+            ]
         }
     ],
     "roadmap": [
