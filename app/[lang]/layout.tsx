@@ -6,7 +6,7 @@ import { ThemeProvider } from "@/providers/theme-provider";
 import { LanguageProvider } from "@/providers/language-provider";
 import { Preloader } from "@/components/layout/preloader";
 import { CustomCursor } from "@/components/layout/custom-cursor";
-import { GeoOptIn } from "@/components/layout/geo-opt-in";
+import { VisitTracker } from "@/components/layout/visit-tracker";
 import Navbar from "@/components/layout/navbar";
 import { APP_CONFIG } from "@/lib/constants";
 import { isValidLocale } from "@/lib/i18n";
@@ -75,7 +75,7 @@ export default async function LangLayout({
           >
             <CustomCursor />
             <Preloader />
-            <GeoOptIn />
+            <VisitTracker />
             <SmoothScroll>
               <Navbar />
               {children}
